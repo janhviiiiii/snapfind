@@ -1,0 +1,19 @@
+data/
+data-demo/
+data-accounts/
+node_modules/
+target/
+dist/
+server/src/main/resources/static/
+*.log
+app/android/app/build/
+app/android/build/
+app/android/.gradle/
+app/android/local.properties
+SnapFind.apk
+SnapFind synopsis.pdf
+.env*
+*.pem
+*.key
+*.jks
+*.keystore

@@ -1,0 +1,9 @@
+**/node_modules
+**/target
+**/dist
+data
+data-demo
+data-accounts
+app/android
+app/ios
+server/src/main/resources/static

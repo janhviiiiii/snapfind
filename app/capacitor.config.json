@@ -1,0 +1,7 @@
+{
+  "appId": "com.snapfind.app",
+  "appName": "SnapFind",
+  "webDir": "dist",
+  "backgroundColor": "#0d4032",
+  "server": { "androidScheme": "http", "cleartext": true }
+}

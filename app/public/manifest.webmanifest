@@ -1,0 +1,18 @@
+{
+  "name": "SnapFind",
+  "short_name": "SnapFind",
+  "description": "Find any screenshot, receipt, photo or PDF by the words inside it.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d4032",
+  "theme_color": "#0d4032",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Coming up", "url": "/#/upcoming" },
+    { "name": "Money", "url": "/#/money" }
+  ]
+}
