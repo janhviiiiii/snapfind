@@ -1,5 +1,8 @@
 export const isPhoneApp = Boolean(window.Capacitor?.isNativePlatform?.());
 
+/** On a website, rather than your own computer or the phone app. Free web hosts sleep, and take a while to wake. */
+export const hosted = !isPhoneApp && location.protocol === 'https:';
+
 /** Where the Java server is. Empty means "the same place this page came from". */
 export const server = {
   get url() { return localStorage.getItem('server') ?? import.meta.env.VITE_API_URL ?? ''; },
@@ -26,7 +29,7 @@ async function send(path, { method = 'GET', body, signal, timeout } = {}) {
     return await fetch(`${server.url}/api${path}`, { method, headers, body, signal: timeout ? AbortSignal.timeout(timeout) : signal });
   } catch (e) {
     if (e.name === 'AbortError') throw e;
-    throw new ApiError(isPhoneApp ? "Can't reach that computer. Check the address, that both are on the same Wi-Fi, and that your phone lets SnapFind connect to nearby devices." : "Can't reach SnapFind. Is it running?", 0);
+    throw new ApiError(isPhoneApp ? "Can't reach that computer. Check the address, that both are on the same Wi-Fi, and that your phone lets SnapFind connect to nearby devices." : hosted ? "Can't reach the server. Check your internet connection." : "Can't reach SnapFind. Is it running?", 0);
   }
 }
 
@@ -37,7 +40,7 @@ export async function call(path, options) {
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
-    throw new ApiError("That address isn't a SnapFind server", res.status);
+    throw new ApiError(hosted ? "The server isn't answering. Try again in a minute." : "That address isn't a SnapFind server", 502);
   }
   if (res.status === 401 && !/^\/(login|account\/(sign-in|recover))$/.test(path)) dispatchEvent(new Event('snapfind:locked'));
   if (!res.ok) throw new ApiError(data?.message || 'Something went wrong. Try again.', res.status);

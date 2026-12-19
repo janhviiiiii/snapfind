@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 /** Gets the search index and any unfinished reading back in order. */
 @Component
 @Order(2)
-class Startup implements ApplicationRunner {
+public class Startup implements ApplicationRunner {
     private static final int BATCH = 200;
     private final SnapRepository snaps;
     private final SnapIndex index;
@@ -35,11 +35,16 @@ class Startup implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         for (String owner : place.owners()) {
             try {
-                Current.in(owner, () -> tidy(owner));
+                open(owner);
             } catch (Exception e) { // one damaged library shouldn't keep everyone else out
                 LoggerFactory.getLogger(Startup.class).error("Library {} couldn't be opened", owner, e);
             }
         }
+    }
+
+    /** Rebuilds the search index if it needs it, and carries on reading whatever was left. */
+    public void open(String owner) throws IOException {
+        Current.in(owner, () -> tidy(owner));
     }
 
     private void tidy(String owner) throws IOException {

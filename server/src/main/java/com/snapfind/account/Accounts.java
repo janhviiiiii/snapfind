@@ -2,6 +2,7 @@ package com.snapfind.account;
 
 import com.snapfind.account.Throttle.Limit;
 import com.snapfind.add.Importer;
+import com.snapfind.store.Arrivals;
 import com.snapfind.store.LibraryDatabases;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -30,14 +31,16 @@ class Accounts {
     private final Throttle throttle;
     private final Importer importer;
     private final LibraryDatabases libraries;
+    private final Arrivals arrivals;
 
-    Accounts(AccountRepository accounts, AccountSettings settings, Passwords passwords, Throttle throttle, Importer importer, LibraryDatabases libraries) {
+    Accounts(AccountRepository accounts, AccountSettings settings, Passwords passwords, Throttle throttle, Importer importer, LibraryDatabases libraries, Arrivals arrivals) {
         this.accounts = accounts;
         this.settings = settings;
         this.passwords = passwords;
         this.throttle = throttle;
         this.importer = importer;
         this.libraries = libraries;
+        this.arrivals = arrivals;
     }
 
     Account get(String id) {
@@ -68,6 +71,7 @@ class Accounts {
             importer.deleteLibrary(a.id);
             throw emailTaken();
         }
+        arrivals.made(a.id);
         log.info("Account {} was made", a.id);
         return new WithCode(a, code);
     }

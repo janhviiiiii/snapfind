@@ -1,5 +1,6 @@
 package com.snapfind.add;
 
+import com.snapfind.config.AppSettings;
 import com.snapfind.snap.Snap;
 import com.snapfind.snap.SnapRepository;
 import com.snapfind.store.Current;
@@ -16,12 +17,14 @@ public class DemoLibrary {
     private final SnapRepository snaps;
     private final Samples samples;
     private final Importer importer;
+    private final AppSettings settings;
     private final AtomicBoolean redrawing = new AtomicBoolean();
 
-    DemoLibrary(SnapRepository snaps, Samples samples, Importer importer) {
+    DemoLibrary(SnapRepository snaps, Samples samples, Importer importer, AppSettings settings) {
         this.snaps = snaps;
         this.samples = samples;
         this.importer = importer;
+        this.settings = settings;
     }
 
     /** Adds the samples if there are none. They mention dates like "next week", so old ones get swapped for fresh ones. */
@@ -30,7 +33,7 @@ public class DemoLibrary {
         boolean old = false;
         try {
             old = Current.get(owner, () -> {
-                if (snaps.count() > 0) return snaps.findAll().stream().noneMatch(s -> s.addedAt.isAfter(Instant.now().minus(WEEK)));
+                if (snaps.count() > 0) return settings.redrawDemo() && snaps.findAll().stream().noneMatch(s -> s.addedAt.isAfter(Instant.now().minus(WEEK)));
                 samples.add(owner);
                 return false;
             });

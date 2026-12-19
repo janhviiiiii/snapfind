@@ -7,6 +7,7 @@ import com.snapfind.read.ReadResult;
 import com.snapfind.search.SnapIndex;
 import com.snapfind.snap.*;
 import com.snapfind.store.Current;
+import com.snapfind.store.Keeper;
 import com.snapfind.store.LibraryDatabases;
 import com.snapfind.store.Place;
 import com.snapfind.understand.Classifier;
@@ -46,6 +47,7 @@ public class Importer {
 
     private final Place place;
     private final LibraryDatabases databases;
+    private final Keeper keeper;
     private final SnapRepository snaps;
     private final ForgottenFileRepository forgotten;
     private final SnapIndex index;
@@ -59,11 +61,12 @@ public class Importer {
             Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 6),
             Thread.ofPlatform().name("reader-", 1).daemon().factory());
 
-    public Importer(Place place, LibraryDatabases databases, SnapRepository snaps, ForgottenFileRepository forgotten, SnapIndex index,
+    public Importer(Place place, LibraryDatabases databases, Keeper keeper, SnapRepository snaps, ForgottenFileRepository forgotten, SnapIndex index,
                     FileReader reader, Classifier classifier, Extractor extractor, JsonMapper json,
                     Allowance allowance) {
         this.place = place;
         this.databases = databases;
+        this.keeper = keeper;
         this.snaps = snaps;
         this.forgotten = forgotten;
         this.index = index;
@@ -106,7 +109,7 @@ public class Importer {
         s.takenAt = takenAt;
         s.addedAt = Instant.now();
         s.tags.addAll(tags);
-        Files.write(place.file(owner, s.id), bytes);
+        write(owner, s.id, bytes);
         snaps.save(s);
         read(s);
         return new Added(name, Outcome.ADDED, s.id, null);
@@ -129,10 +132,16 @@ public class Importer {
         s.contentType = type;
         s.sha256 = hash;
         s.size = bytes.length;
-        Files.write(place.file(owner, s.id), bytes);
+        write(owner, s.id, bytes);
         Snap saved = snaps.save(s);
         if (saved.status == Snap.Status.WAITING) read(saved);
         return saved;
+    }
+
+    private void write(String owner, String id, byte[] bytes) throws IOException {
+        Path file = place.file(owner, id);
+        Files.write(file, bytes);
+        keeper.added(owner, file);
     }
 
     public void retry(Snap s) {
@@ -155,7 +164,7 @@ public class Importer {
         try {
             Snap before = snaps.findById(id).orElse(null);
             if (before == null) return;
-            ReadResult read = reader.read(place.file(owner, id), before.contentType);
+            ReadResult read = reader.read(keeper.need(owner, place.file(owner, id)), before.contentType);
             String text = read.text().length() > MAX_TEXT ? read.text().substring(0, MAX_TEXT) : read.text();
             Classifier.Result kind = classifier.classify(text);
             Found found = extractor.extract(text, before.takenAt.atZone(ZoneId.systemDefault()).toLocalDate());
@@ -165,7 +174,10 @@ public class Importer {
             String words = json.writeValueAsString(read.words());
 
             save(id, s -> {
-                if (small != null) ImageIO.write(small, "jpg", place.thumb(owner, id).toFile());
+                if (small != null) {
+                    ImageIO.write(small, "jpg", place.thumb(owner, id).toFile());
+                    keeper.added(owner, place.thumb(owner, id));
+                }
                 // What a QR code says is part of the text, so it can be searched
                 s.text = codes.isEmpty() ? text : text + "\n\nQR code: " + String.join("\nQR code: ", codes);
                 s.words = words;
@@ -207,6 +219,7 @@ public class Importer {
         change.apply(s);
         index.put(s); // before it's marked as read, so "ready" always means it can be found
         snaps.save(s);
+        keeper.changed(s.owner);
     }
 
     public synchronized void deleteForever(Snap s) throws IOException {
@@ -215,14 +228,17 @@ public class Importer {
             snaps.delete(s);
         });
         index.remove(s.owner, s.id);
-        Files.deleteIfExists(place.file(s.owner, s.id));
-        Files.deleteIfExists(place.thumb(s.owner, s.id));
+        for (Path f : List.of(place.file(s.owner, s.id), place.thumb(s.owner, s.id))) {
+            Files.deleteIfExists(f);
+            keeper.removed(s.owner, f);
+        }
     }
 
     /** For when an account is deleted. Its whole folder goes, so nothing can be missed. */
     public synchronized void deleteLibrary(String owner) throws IOException {
         index.close(owner);
         databases.delete(owner);
+        keeper.gone(owner);
     }
 
     /** Looks at the contents, not the file extension, because extensions can lie. */

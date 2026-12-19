@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { call, getStatus, isPhoneApp, server } from './api.js';
+import { call, getStatus, hosted, isPhoneApp, server } from './api.js';
 
 /** Shown when the server can't be reached, or wants a PIN. */
 export default function Connect({ status, problem, onDone }) {
@@ -48,6 +48,11 @@ export default function Connect({ status, problem, onDone }) {
             <h1>Phone access is off</h1>
             <p>On your computer, close SnapFind and start it again with <code>start.ps1 -Phone</code>. Then come back here.</p>
           </>
+        ) : hosted ? (
+          <>
+            <h1>The server didn't wake up</h1>
+            <p>It may be busy or restarting. Nothing is lost. Wait a minute, then try again.</p>
+          </>
         ) : (
           <>
             <h1>{isPhoneApp ? 'Connect to your computer' : "SnapFind isn't running"}</h1>
@@ -58,7 +63,7 @@ export default function Connect({ status, problem, onDone }) {
           </>
         )}
         {(error || (problem && !isPhoneApp)) && <p className="error" role="alert">{error || problem}</p>}
-        <button className="main-button" disabled={busy}>{busy ? 'One moment' : needsPin ? 'Unlock' : status ? 'Try again' : 'Connect'}</button>
+        <button className="main-button" disabled={busy}>{busy ? 'One moment' : needsPin ? 'Unlock' : status || hosted ? 'Try again' : 'Connect'}</button>
         {(needsPin || status) && isPhoneApp && <button type="button" className="plain" onClick={() => { server.url = ''; location.reload(); }}>Use a different address</button>}
       </form>
     </div>

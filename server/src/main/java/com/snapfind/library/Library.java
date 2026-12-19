@@ -1,5 +1,6 @@
 package com.snapfind.library;
 
+import com.snapfind.store.Keeper;
 import com.snapfind.store.Place;
 import com.snapfind.store.Who;
 import com.snapfind.add.Importer;
@@ -9,6 +10,7 @@ import com.snapfind.snap.*;
 import com.snapfind.understand.Question;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
@@ -31,8 +33,9 @@ public class Library {
     private final Importer importer;
     private final Samples samples;
     private final Place place;
+    private final Keeper keeper;
 
-    Library(Who who, SnapRepository snaps, PreferenceRepository preferences, SnapIndex index, Importer importer, Samples samples, Place place) {
+    Library(Who who, SnapRepository snaps, PreferenceRepository preferences, SnapIndex index, Importer importer, Samples samples, Place place, Keeper keeper) {
         this.who = who;
         this.snaps = snaps;
         this.preferences = preferences;
@@ -40,6 +43,7 @@ public class Library {
         this.importer = importer;
         this.samples = samples;
         this.place = place;
+        this.keeper = keeper;
     }
 
     // ---- Looking
@@ -86,11 +90,11 @@ public class Library {
     }
 
     public Path file(Snap s) {
-        return place.file(who.owner(), mine(s).id);
+        return keeper.need(s.owner, place.file(who.owner(), mine(s).id));
     }
 
     public Path thumb(Snap s) {
-        return place.thumb(who.owner(), mine(s).id);
+        return keeper.need(s.owner, place.thumb(who.owner(), mine(s).id));
     }
 
     // ---- Changing
@@ -106,6 +110,13 @@ public class Library {
     /** Returns null if the same file is already here. */
     public Snap restore(Snap s, byte[] bytes) throws IOException {
         return importer.restore(who.owner(), s, bytes);
+    }
+
+    /** For one from a backup. Others get theirs when they're read. */
+    public void setThumb(Snap s, byte[] jpeg) throws IOException {
+        Path thumb = place.thumb(who.owner(), mine(s).id);
+        Files.write(thumb, jpeg);
+        keeper.added(s.owner, thumb);
     }
 
     public Snap save(Snap s) throws IOException {

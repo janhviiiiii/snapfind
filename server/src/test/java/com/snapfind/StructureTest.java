@@ -24,13 +24,14 @@ class StructureTest {
             Map.entry("understand", Set.of("snap")),
             Map.entry("read", Set.of("config")),
             Map.entry("search", Set.of("common", "snap", "store", "understand")),
-            Map.entry("add", Set.of("read", "search", "snap", "store", "understand")),
+            Map.entry("add", Set.of("config", "read", "search", "snap", "store", "understand")),
             Map.entry("library", Set.of("add", "search", "snap", "store", "understand")),
             Map.entry("export", Set.of("common", "config", "library", "read", "snap", "understand")),
             Map.entry("web", Set.of("add", "common", "config", "export", "library", "read", "search", "snap", "store", "understand")),
-            Map.entry("security", Set.of("config", "web")),
+            Map.entry("security", Set.of("config", "store", "web")),
+            Map.entry("cloud", Set.of("add", "store")),
             Map.entry("personal", Set.of("add", "config", "library", "read", "snap", "store", "web")),
-            Map.entry("account", Set.of("add", "config", "library", "security", "snap", "store", "web")));
+            Map.entry("account", Set.of("add", "cloud", "config", "library", "security", "snap", "store", "web")));
 
     @Test
     void partsOnlyUseWhatTheyShould() throws IOException {

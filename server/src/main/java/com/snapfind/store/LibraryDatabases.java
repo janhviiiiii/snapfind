@@ -69,6 +69,24 @@ public class LibraryDatabases extends AbstractDataSource {
         }
     }
 
+    public boolean exists(String owner) {
+        return Files.exists(place.of(owner).resolve("db").resolve("snapfind.mv.db"));
+    }
+
+    /** Puts a copy in a zip. Safe while the library is being used. */
+    public void copy(String owner, Path zip) throws SQLException {
+        open.<Void, SQLException>use(owner, kept -> {
+            copy(kept, zip);
+            return null;
+        });
+    }
+
+    public static void copy(Connection database, Path zip) throws SQLException {
+        try (var s = database.createStatement()) {
+            s.execute("BACKUP TO '" + zip.toAbsolutePath().toString().replace("'", "''") + "'");
+        }
+    }
+
     /** Deletes the whole library: database, files and search index. The search index has to be closed first. */
     public void delete(String owner) throws IOException {
         if (Snap.LOCAL.equals(owner)) throw new IllegalArgumentException("The personal library is never deleted");

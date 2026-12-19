@@ -91,8 +91,8 @@ public class Backup {
                         saved.add(s);
                     }
                 } else if (name[0].equals("thumbs") && added.containsKey(name[1])) {
-                    Path thumb = library.thumb(added.remove(name[1]));
-                    if (isJpeg(bytes)) Files.write(thumb, bytes);
+                    Snap s = added.remove(name[1]);
+                    if (isJpeg(bytes)) library.setThumb(s, bytes);
                 }
             }
             String budget = contents.budget();

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Broom, CalendarDots, Coins, GearSix, Images, MagnifyingGlass, Moon, Plus, Sun } from '@phosphor-icons/react';
-import { call, getStatus, isPhoneApp } from './api.js';
+import { call, getStatus, hosted, isPhoneApp } from './api.js';
 import { useRoute } from './useRoute.js';
 import { onShared } from './shared.js';
 import { spreadTheme } from './spreadTheme.js';
@@ -18,6 +18,8 @@ import Money from './pages/Money.jsx';
 import Upcoming from './pages/Upcoming.jsx';
 import Tidy from './pages/Tidy.jsx';
 import Settings from './pages/Settings.jsx';
+
+const WAKING = 5 * 60_000; // how long a sleeping server gets to wake up
 
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
@@ -57,12 +59,16 @@ export default function App() {
 
   const changed = useCallback(() => setVersion((v) => v + 1), []);
 
+  const opened = useRef(Date.now());
+  const seen = useRef(false);
   const check = useCallback(async () => {
     try {
       setStatus(await getStatus());
+      seen.current = true;
       setProblem(null);
     } catch (e) {
-      setProblem(e.message);
+      if (hosted && !seen.current && (!e.status || e.status >= 500) && Date.now() - opened.current < WAKING) setTimeout(check, 4000);
+      else setProblem(e.message);
     }
   }, []);
   useEffect(() => { check(); }, [check, version]);
@@ -156,7 +162,7 @@ export default function App() {
     if (await change(id, { trashed: true })) say('Moved to trash', { label: 'Undo', run: () => change(id, { trashed: false }) });
   }, [change, say]);
 
-  if (!status && !problem) return <><div className="mat" /><p className="waking">Waking up. This can take a minute.</p></>;
+  if (!status && !problem) return <><div className="mat" /><p className="waking">{hosted ? 'Waking the server up. It sleeps when nobody is here, so this can take a minute or two.' : 'Waking up. This can take a minute.'}</p></>;
   if (!ready && status?.mode === 'accounts' && !isPhoneApp) return <Welcome status={status} onDone={check} />;
   if (!ready) return <Connect status={status} problem={problem} onDone={check} />;
 

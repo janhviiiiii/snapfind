@@ -160,6 +160,32 @@ Everything, including the search index, is in that one folder. Back it up yourse
 - Login limits are kept in memory, so they start again when the server restarts. Run one copy of the server, not several.
 - The Android app only works with personal mode. With accounts, use the phone's browser and "Add to Home Screen".
 
+## Accounts on free hosts
+
+Free web hosts wipe their disk whenever they sleep or restart. With cloud storage on, SnapFind copies every change to storage that speaks S3, such as Backblaze B2, and brings each library back when its owner returns.
+
+1. Make a **private** bucket, and a key that can only reach that bucket. Set the bucket to keep only the last version of each file.
+2. On the Java host (Render), set `SNAPFIND_MODE=accounts`, `SNAPFIND_DEMO=false`, `SNAPFIND_DATA=/srv/accounts`, `SNAPFIND_FORWARDED=native`, `SNAPFIND_REDRAW_DEMO=false`, an invite code in `SNAPFIND_INVITE`, and small limits such as `SNAPFIND_QUOTA_MB=100` and `SNAPFIND_MAX_ACCOUNTS=20`.
+3. Add the storage:
+
+| Setting | Value |
+|---|---|
+| `SNAPFIND_CLOUD` | `true` |
+| `SNAPFIND_CLOUD_ENDPOINT` | Such as `https://s3.us-east-005.backblazeb2.com` |
+| `SNAPFIND_CLOUD_BUCKET` | The bucket's name |
+| `SNAPFIND_CLOUD_KEY_ID`, `SNAPFIND_CLOUD_KEY` | The key |
+| `SNAPFIND_CLOUD_SECRET` | At least 32 random characters. Everything is encrypted with it, so keep a copy somewhere safe. **Without it, nothing can be opened again** |
+| `SNAPFIND_CLOUD_REGION` | Only if it isn't in the address |
+
+4. On Vercel, remove `VITE_API_URL`. `app/vercel.json` passes `/api` on to the Java host, so the login cookie stays on one address.
+
+How it behaves:
+
+- Changes are saved about a second after they happen, and again before SnapFind stops. A crash in between can lose the last moments.
+- If storage can't be reached, SnapFind refuses to open a library instead of starting an empty one.
+- Run one copy of the server. Two would overwrite each other.
+- Everyone who comes through Vercel can share one address, so the limit on wrong passwords is shared too.
+
 ## Known limits
 
 - Tesseract doesn't know the ₹ sign. SnapFind corrects its usual misreadings, so a real price in £ or ¥ will show as ₹.

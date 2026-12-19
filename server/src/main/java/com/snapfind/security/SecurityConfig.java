@@ -1,6 +1,8 @@
 package com.snapfind.security;
 
 import com.snapfind.config.AppSettings;
+import com.snapfind.store.Arrivals;
+import com.snapfind.store.Keeper;
 import com.snapfind.web.Refusal;
 import jakarta.servlet.DispatcherType;
 import java.time.Duration;
@@ -54,7 +56,7 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain rules(HttpSecurity http, SecurityContextRepository contexts, SessionRule rule, AppSettings settings) throws Exception {
+    SecurityFilterChain rules(HttpSecurity http, SecurityContextRepository contexts, SessionRule rule, AppSettings settings, Arrivals arrivals, Keeper keeper) throws Exception {
         return http
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -67,6 +69,7 @@ class SecurityConfig {
                 .addFilterAfter(new Gate(settings), HeaderWriterFilter.class)
                 .addFilterBefore(new SessionCheck(rule), AnonymousAuthenticationFilter.class)
                 .addFilterAfter(new DemoView(), SessionCheck.class) // once the login itself has been checked
+                .addFilterAfter(new LibraryReady(arrivals, keeper), DemoView.class)
                 .securityContext(c -> c.securityContextRepository(contexts))
                 .csrf(AbstractHttpConfigurer::disable) // Gate does this job, with a header other sites can't send
                 .cors(AbstractHttpConfigurer::disable)

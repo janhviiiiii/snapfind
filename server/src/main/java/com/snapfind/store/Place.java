@@ -30,8 +30,29 @@ public class Place {
     Place(AppSettings settings, Environment env) {
         root = Path.of(settings.dataDir());
         personal = !env.acceptsProfiles(Profiles.of("accounts"));
+        if (env.getProperty("snapfind.cloud.on", Boolean.class, false)) {
+            if (personal) throw new IllegalStateException("Cloud storage needs SNAPFIND_MODE=accounts");
+            setAside();
+        }
         if (personal && Files.isDirectory(people()))
             throw new IllegalStateException("This data folder belongs to a SnapFind with accounts. Start it with SNAPFIND_MODE=accounts, or use another folder.");
+    }
+
+    /** With cloud storage, the copy there is the real one. Anything already here is moved out of the way, not deleted. */
+    private void setAside() {
+        for (String part : List.of("db", "people")) {
+            Path old = root.resolve(part);
+            try {
+                if (Files.isDirectory(old)) Files.move(old, root.resolve(part + "-before-" + System.currentTimeMillis()));
+            } catch (IOException e) {
+                throw new IllegalStateException("Couldn't move " + old + " out of the way", e);
+            }
+        }
+    }
+
+    /** Where logins are kept, in accounts mode. */
+    public Path logins() {
+        return root.resolve("db");
     }
 
     /** Anything that isn't a proper owner is refused, so a name can never lead outside the data folder. */
