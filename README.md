@@ -4,6 +4,8 @@ Find any screenshot, receipt, photo or PDF by the words inside it.
 
 SnapFind reads your screenshots, photos, PDFs and text files, then lets you search them the way you'd ask a friend: "payments above 500 in march", "null pointer", "hostel wifi password". It runs on your own computer, so private screenshots stay there. It can also run with accounts, where everyone who signs up gets a private library.
 
+**Try it:** [snapfind-1pqr.onrender.com](https://snapfind-1pqr.onrender.com). It's on a free host that sleeps, so the first visit can take a minute or two.
+
 ## Start it
 
 In PowerShell, from this folder:
@@ -87,13 +89,14 @@ search -> QuestionParser ("above 500" becomes a filter) -> SnapIndex (Lucene) ->
 | `server/.../library` | One person's snaps. Every page goes through here, so none can reach someone else's |
 | `server/.../web` | The API both modes share |
 | `server/.../personal` | Personal mode: the PIN, phone pairing, watched folders |
+| `server/.../cloud` | Encrypted copies of accounts and libraries in cloud storage |
 | `server/.../account` | Accounts mode: joining, logging in, recovery, limits |
 | `server/.../security` | Accounts mode: which requests are let in, and the safety headers |
 | `app/src/account` | The login and account screens |
 | `app/src` | The React app, shared by web, Android and iOS |
 | `tessdata` | Language data for Tesseract |
 
-Run the tests with `mvn test` inside `server`. They draw sample screenshots, read them with real OCR and search them. `AccountsTest` checks that two people can't reach each other's things, and `StructureTest` stops the parts above from using each other in ways they shouldn't.
+Run the tests with `mvn test` inside `server`. They draw sample screenshots, read them with real OCR and search them. `AccountsTest` checks that two people can't reach each other's things, `CloudTest` covers cloud storage, and `StructureTest` stops the parts above from using each other in ways they shouldn't.
 
 ## On a phone
 
@@ -111,7 +114,7 @@ The `Dockerfile` runs the read-only demo with made-up samples. Deploy it to any 
 
 The samples are read while the image is built, so the demo opens with them ready, and the build stops if reading doesn't work. They are redrawn once they are a week old, to keep their dates current. The memory settings suit a host with 512 MB. To use your own library in Docker, raise them by setting `JAVA_TOOL_OPTIONS`.
 
-To put the screen on Vercel as well: import the repo, set the root directory to `app`, and set `VITE_API_URL` to the Docker host's address. Then set `SNAPFIND_ORIGINS` on the Docker host to your Vercel address.
+To put the screen on Vercel as well: change the `destination` in `app/vercel.json` to your Docker host's address, then import the repo and set the root directory to `app`. Vercel passes `/api` on to that host, so `VITE_API_URL` isn't needed. For the demo, also set `SNAPFIND_ORIGINS` on the Docker host to your Vercel address.
 
 Don't turn the demo off on a public server in personal mode. Every visitor would share one library behind one PIN. Use accounts instead.
 
@@ -177,7 +180,8 @@ Free web hosts wipe their disk whenever they sleep or restart. With cloud storag
 | `SNAPFIND_CLOUD_SECRET` | At least 32 random characters. Everything is encrypted with it, so keep a copy somewhere safe. **Without it, nothing can be opened again** |
 | `SNAPFIND_CLOUD_REGION` | Only if it isn't in the address |
 
-4. On Vercel, remove `VITE_API_URL`. `app/vercel.json` passes `/api` on to the Java host, so the login cookie stays on one address.
+4. To use Vercel for the screen, set it up as in [Putting a demo online](#putting-a-demo-online). Because it passes `/api` on to the Java host, the login cookie stays on one address.
+5. Check it: `/api/status` on the Java host should say `"mode":"accounts"`. If it says `"personal"`, the settings above haven't been applied.
 
 How it behaves:
 
