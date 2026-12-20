@@ -10,6 +10,7 @@ export default function Tray({ picked, snaps, onPickAll, onDone }) {
   const { status, changed, say } = useApp();
   const [tagging, setTagging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [making, setMaking] = useState(0); // how many snaps are going into a PDF right now
   const ids = [...picked];
   const count = `${ids.length} ${ids.length === 1 ? 'snap' : 'snaps'}`;
   const off = busy || !ids.length;
@@ -37,13 +38,20 @@ export default function Tray({ picked, snaps, onPickAll, onDone }) {
     const inOrder = snaps.filter((s) => picked.has(s.id));
     const pages = inOrder.filter((s) => s.contentType !== 'text/plain');
     if (!pages.length) return say('Text files have no picture to save. Pick an image or a PDF.');
-    saveFile('snapfind.pdf', 'application/pdf', await callForFile('/pdf', pages.map((s) => s.id)));
+    setMaking(pages.length);
+    try {
+      saveFile('snapfind.pdf', 'application/pdf', await callForFile('/pdf', pages.map((s) => s.id)));
+    } finally {
+      setMaking(0);
+    }
     say(pages.length < inOrder.length ? `Saved as a PDF, without ${inOrder.length - pages.length} text ${inOrder.length - pages.length === 1 ? 'file' : 'files'}` : 'Saved as a PDF');
   });
 
   return (
     <motion.div className="tray" role="toolbar" aria-label="Picked snaps" initial={{ y: 110, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 110, opacity: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}>
-      {tagging ? (
+      {making ? (
+        <p className="making" role="status"><span className="reading" aria-hidden="true"><i /></span>Making a PDF of {making} {making === 1 ? 'snap' : 'snaps'}</p>
+      ) : tagging ? (
         <form onSubmit={(e) => {
           e.preventDefault();
           const addTag = new FormData(e.currentTarget).get('tag').trim();
