@@ -36,6 +36,8 @@ public class Snap {
 
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) public Status status = Status.WAITING;
     public String problem;
+    /** Only read quickly so far. A full read is still to come. Null in libraries from before there were two. */
+    public Boolean quick;
 
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) public Kind kind = Kind.OTHER;
     /** Why this kind was picked, in plain words. */

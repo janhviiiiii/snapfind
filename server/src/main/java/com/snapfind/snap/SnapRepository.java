@@ -22,5 +22,7 @@ public interface SnapRepository extends JpaRepository<Snap, String> {
     long sizeOf(String owner);
 
     List<Snap> findByStatus(Snap.Status status);
+    List<Snap> findByQuickTrue();
+    long countByQuickTrue();
     long countByStatus(Snap.Status status);
 }

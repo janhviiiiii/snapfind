@@ -33,18 +33,20 @@ class WholeAppTest {
     static final Path dir = Path.of("target", "test-data", String.valueOf(System.nanoTime()));
     @Autowired MockMvc mvc;
     @Autowired Samples samples;
+    @Autowired com.snapfind.add.Importer importer;
     @Autowired SnapRepository snaps;
 
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry r) {
         r.add("snapfind.data-dir", () -> dir.toAbsolutePath().toString().replace('\\', '/'));
         r.add("snapfind.pin", () -> "482913");
+        r.add("snapfind.full-read-after", () -> "0s");
     }
 
     @BeforeAll
     void readSamples() throws Exception {
         samples.add(Snap.LOCAL);
-        for (int i = 0; i < 240 && Current.get(Snap.LOCAL, () -> snaps.countByStatus(Snap.Status.WAITING)) > 0; i++) Thread.sleep(250);
+        for (int i = 0; i < 240 && Current.get(Snap.LOCAL, () -> snaps.countByStatus(Snap.Status.WAITING) + snaps.countByQuickTrue()) > 0; i++) Thread.sleep(250);
         all().stream().sorted(java.util.Comparator.comparing(s -> s.name)).forEach(s -> System.out.printf("%-26s %-9s %-9s %-8s %-11s private=%s%n",
                 s.name, s.status, s.kind, s.amount, s.mentionedDate, s.sensitive));
         assertTrue(all().stream().allMatch(s -> s.status == Snap.Status.READY));
@@ -112,7 +114,7 @@ class WholeAppTest {
     private Snap addPicture(String name, byte[] bytes) throws Exception {
         mvc.perform(multipart("/api/snaps").file(new MockMultipartFile("files", name, null, bytes)).header("X-SnapFind", "1"))
                 .andExpect(jsonPath("$[0].outcome", is("ADDED")));
-        for (int i = 0; i < 120 && named(name).status == Snap.Status.WAITING; i++) Thread.sleep(250);
+        for (int i = 0; i < 120 && (named(name).status == Snap.Status.WAITING || Boolean.TRUE.equals(named(name).quick)); i++) Thread.sleep(250);
         return named(name);
     }
 
@@ -151,6 +153,39 @@ class WholeAppTest {
         Snap s = addPicture("photo.jpg", photo.toByteArray());
         assertEquals(100, s.width);
         assertEquals(300, s.height);
+        forget(s);
+    }
+
+    @Test
+    void fullReadFindsMoreAndKeepsCorrections() throws Exception {
+        var img = new BufferedImage(720, 420, BufferedImage.TYPE_INT_RGB);
+        var g = img.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 720, 420);
+        g.setColor(java.awt.Color.BLACK);
+        var font = new java.awt.Font("Nirmala UI", java.awt.Font.PLAIN, 32);
+        Assumptions.assumeTrue(font.canDisplay('\u0915'), "Needs a font with Hindi letters");
+        g.setFont(font);
+        String[] lines = {"Walrus society meeting", "Total amount 1250 rupees", "\u0915\u0941\u0932 \u0930\u093e\u0936\u093f", "Thank you for coming"};
+        for (int i = 0; i < lines.length; i++) g.drawString(lines[i], 40, 80 + i * 80);
+        g.dispose();
+        Snap s = addPicture("walrus.png", encode(img, "png"));
+        assertEquals(Boolean.FALSE, s.quick);
+        assertTrue(s.text.contains("Walrus") && s.text.contains("\u0930\u093e\u0936\u093f"), s.text);
+
+        // As it was after the quick read, with the kind corrected by hand since
+        Current.in(Snap.LOCAL, () -> {
+            Snap again = snaps.findById(s.id).orElseThrow();
+            again.text = "Walrus society meeting";
+            again.quick = true;
+            again.kind = com.snapfind.snap.Kind.CODE;
+            again.kindReason = "You chose this.";
+            snaps.save(again);
+        });
+        importer.resume(Snap.LOCAL);
+        for (int i = 0; i < 120 && Boolean.TRUE.equals(named("walrus").quick); i++) Thread.sleep(250);
+        assertEquals(com.snapfind.snap.Kind.CODE, named("walrus").kind);
+        assertTrue(named("walrus").text.contains("Thank"));
         forget(s);
     }
 

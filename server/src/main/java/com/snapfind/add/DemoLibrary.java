@@ -61,10 +61,10 @@ public class DemoLibrary {
         }
     }
 
-    /** Returns how many couldn't be read. */
+    /** Waits for the full reads too. Returns how many couldn't be read. */
     public long waitUntilRead(String owner) throws InterruptedException {
         return Current.get(owner, () -> {
-            while (snaps.countByStatus(Snap.Status.WAITING) > 0) Thread.sleep(250);
+            while (snaps.countByStatus(Snap.Status.WAITING) + snaps.countByQuickTrue() > 0) Thread.sleep(250);
             return snaps.countByStatus(Snap.Status.FAILED);
         });
     }

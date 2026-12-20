@@ -1,5 +1,6 @@
 package com.snapfind.add;
 
+import com.snapfind.config.AppSettings;
 import com.snapfind.read.FileReader;
 import com.snapfind.read.Pictures;
 import com.snapfind.read.QrCodes;
@@ -17,6 +18,7 @@ import jakarta.annotation.PreDestroy;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -27,15 +29,19 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Takes in files, then reads and indexes them in the background. */
+/**
+ * Takes in files, then reads and indexes them in the background.
+ * First comes a quick read, so people in a hurry can search. Once nothing new has come for a while, a full read fills in the rest.
+ */
 @Service
 public class Importer {
     public enum Outcome { ADDED, DUPLICATE, REJECTED }
@@ -57,13 +63,31 @@ public class Importer {
     private final JsonMapper json;
     private final Allowance allowance;
     // Reading text keeps a processor core busy, so use half the cores and leave the rest for you
-    private final ExecutorService workers = Executors.newFixedThreadPool(
-            Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 6),
+    private static final int WORKERS = Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 6);
+    private final ExecutorService workers = new ThreadPoolExecutor(WORKERS, WORKERS, 0, TimeUnit.SECONDS, new PriorityBlockingQueue<>(),
             Thread.ofPlatform().name("reader-", 1).daemon().factory());
+    private final ScheduledExecutorService later = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("later").daemon().factory());
+    private final AtomicLong turns = new AtomicLong();
+    private final AtomicInteger urgent = new AtomicInteger();
+    private final long patience;
+    private volatile long lastUrgent = System.nanoTime();
+
+    /** Quick reads go before full ones, and otherwise it's first come, first served. */
+    private record Job(boolean full, long turn, Runnable work) implements Runnable, Comparable<Job> {
+        @Override
+        public void run() {
+            work.run();
+        }
+
+        @Override
+        public int compareTo(Job o) {
+            return full != o.full ? Boolean.compare(full, o.full) : Long.compare(turn, o.turn);
+        }
+    }
 
     public Importer(Place place, LibraryDatabases databases, Keeper keeper, SnapRepository snaps, ForgottenFileRepository forgotten, SnapIndex index,
                     FileReader reader, Classifier classifier, Extractor extractor, JsonMapper json,
-                    Allowance allowance) {
+                    Allowance allowance, AppSettings settings) {
         this.place = place;
         this.databases = databases;
         this.keeper = keeper;
@@ -75,6 +99,7 @@ public class Importer {
         this.extractor = extractor;
         this.json = json;
         this.allowance = allowance;
+        this.patience = settings.prepare() ? 0 : settings.fullReadAfter().toNanos();
     }
 
     /** Files from a watched folder: same as adding, but skips anything the user deleted before. */
@@ -135,6 +160,7 @@ public class Importer {
         write(owner, s.id, bytes);
         Snap saved = snaps.save(s);
         if (saved.status == Snap.Status.WAITING) read(saved);
+        else if (Boolean.TRUE.equals(saved.quick)) readFullyLater(owner, saved.id);
         return saved;
     }
 
@@ -152,23 +178,43 @@ public class Importer {
     }
 
     private void read(Snap s) {
-        workers.submit(() -> Current.in(s.owner, () -> process(s.owner, s.id)));
+        String owner = s.owner, id = s.id;
+        urgent.incrementAndGet();
+        workers.execute(new Job(false, turns.incrementAndGet(), () -> {
+            try {
+                Current.in(owner, () -> process(owner, id));
+            } finally {
+                lastUrgent = System.nanoTime();
+                urgent.decrementAndGet();
+            }
+        }));
+    }
+
+    private void readFullyLater(String owner, String id) {
+        // Never straight away, or those giving way to a quick read would keep the processor busy asking
+        long wait = Math.max(TimeUnit.MILLISECONDS.toNanos(250), patience - (System.nanoTime() - lastUrgent));
+        later.schedule(() -> workers.execute(new Job(true, turns.incrementAndGet(), () -> {
+            if (urgent.get() > 0 || System.nanoTime() - lastUrgent < patience) readFullyLater(owner, id);
+            else Current.in(owner, () -> processFully(owner, id));
+        })), wait, TimeUnit.NANOSECONDS);
     }
 
     /** Picks up anything left half-done when the app last closed. */
     public void resume(String owner) {
-        Current.in(owner, () -> snaps.findByStatus(Snap.Status.WAITING).forEach(this::read));
+        Current.in(owner, () -> {
+            snaps.findByStatus(Snap.Status.WAITING).forEach(this::read);
+            snaps.findByQuickTrue().stream().filter(s -> s.status == Snap.Status.READY).forEach(s -> readFullyLater(owner, s.id));
+        });
     }
 
     private void process(String owner, String id) {
         try {
             Snap before = snaps.findById(id).orElse(null);
             if (before == null) return;
-            ReadResult read = reader.read(keeper.need(owner, place.file(owner, id)), before.contentType);
-            String text = read.text().length() > MAX_TEXT ? read.text().substring(0, MAX_TEXT) : read.text();
-            Classifier.Result kind = classifier.classify(text);
-            Found found = extractor.extract(text, before.takenAt.atZone(ZoneId.systemDefault()).toLocalDate());
+            ReadResult read = reader.readQuickly(keeper.need(owner, place.file(owner, id)), before.contentType);
+            boolean more = !before.contentType.equals("text/plain");
             List<String> codes = read.picture() == null ? List.of() : QrCodes.read(read.picture());
+            Meaning m = understand(read.text(), codes, before);
             BufferedImage small = read.picture() == null ? null : Pictures.thumbnail(read.picture());
             Long fingerprint = read.picture() == null ? null : Pictures.fingerprint(read.picture());
             String words = json.writeValueAsString(read.words());
@@ -178,22 +224,23 @@ public class Importer {
                     ImageIO.write(small, "jpg", place.thumb(owner, id).toFile());
                     keeper.added(owner, place.thumb(owner, id));
                 }
-                // What a QR code says is part of the text, so it can be searched
-                s.text = codes.isEmpty() ? text : text + "\n\nQR code: " + String.join("\nQR code: ", codes);
+                s.text = m.text();
                 s.words = words;
-                s.details = json.writeValueAsString(found.details().withCodes(codes));
-                s.kind = kind.kind();
-                s.kindReason = kind.reason();
-                s.amount = found.amount();
-                s.mentionedDate = found.date();
-                s.sensitive = found.sensitive() || codes.stream().anyMatch(QrCodes::isPrivate);
+                s.details = m.details();
+                s.kind = m.kind().kind();
+                s.kindReason = m.kind().reason();
+                s.amount = m.found().amount();
+                s.mentionedDate = m.found().date();
+                s.sensitive = m.sensitive();
                 if (read.picture() != null) {
                     s.width = read.picture().getWidth();
                     s.height = read.picture().getHeight();
                     s.fingerprint = fingerprint;
                 }
                 s.status = Snap.Status.READY;
+                s.quick = more;
             });
+            if (more) readFullyLater(owner, id);
         } catch (Exception | LinkageError | OutOfMemoryError e) { // one huge file shouldn't stop the rest
             log.warn("Could not read snap {}", id, e);
             try {
@@ -206,6 +253,56 @@ public class Importer {
                 log.warn("Could not save snap {}", id, again);
             }
         }
+    }
+
+    /** The second, slower read. The snap can already be found, so if this goes wrong it stays as it is. */
+    private void processFully(String owner, String id) {
+        try {
+            Snap before = snaps.findById(id).orElse(null);
+            if (before == null || before.status != Snap.Status.READY || !Boolean.TRUE.equals(before.quick)) return;
+            ReadResult read = reader.readFully(keeper.need(owner, place.file(owner, id)), before.contentType, () -> urgent.get() > 0);
+            List<String> codes = read.picture() == null ? List.of() : QrCodes.read(read.picture());
+            Meaning m = understand(read.text(), codes, before);
+            Meaning old = understand(before.text.split("\n\nQR code: ", 2)[0], codes, before);
+            String words = json.writeValueAsString(read.words());
+            save(id, s -> {
+                s.text = m.text();
+                s.words = words;
+                s.details = m.details();
+                // Anything that isn't what the quick read said was changed by hand, so leave it
+                if (s.kind == old.kind().kind() && Objects.equals(s.kindReason, old.kind().reason())) {
+                    s.kind = m.kind().kind();
+                    s.kindReason = m.kind().reason();
+                }
+                if (same(s.amount, old.found().amount())) s.amount = m.found().amount();
+                if (Objects.equals(s.mentionedDate, old.found().date())) s.mentionedDate = m.found().date();
+                if (s.sensitive == old.sensitive()) s.sensitive = m.sensitive();
+                s.quick = false;
+            });
+        } catch (FileReader.GaveWay e) {
+            readFullyLater(owner, id);
+        } catch (Exception | LinkageError | OutOfMemoryError e) {
+            log.warn("Could not read snap {} in full", id, e);
+            try {
+                save(id, s -> s.quick = false);
+            } catch (Exception again) {
+                log.warn("Could not save snap {}", id, again);
+            }
+        }
+    }
+
+    private static boolean same(BigDecimal a, BigDecimal b) {
+        return a == null || b == null ? a == b : a.compareTo(b) == 0;
+    }
+
+    private record Meaning(String text, Classifier.Result kind, Found found, String details, boolean sensitive) {}
+
+    private Meaning understand(String all, List<String> codes, Snap s) {
+        String text = all.length() > MAX_TEXT ? all.substring(0, MAX_TEXT) : all;
+        Found found = extractor.extract(text, s.takenAt.atZone(ZoneId.systemDefault()).toLocalDate());
+        // What a QR code says is part of the text, so it can be searched
+        return new Meaning(codes.isEmpty() ? text : text + "\n\nQR code: " + String.join("\nQR code: ", codes), classifier.classify(text), found,
+                json.writeValueAsString(found.details().withCodes(codes)), found.sensitive() || codes.stream().anyMatch(QrCodes::isPrivate));
     }
 
     private interface Change {
@@ -276,6 +373,7 @@ public class Importer {
 
     @PreDestroy
     void stop() {
+        later.shutdownNow();
         workers.shutdownNow();
     }
 }

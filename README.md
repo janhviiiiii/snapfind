@@ -77,6 +77,8 @@ file -> FileReader (Tesseract OCR, PDFBox) -> text + position of every word
 search -> QuestionParser ("above 500" becomes a filter) -> SnapIndex (Lucene) -> results
 ```
 
+Each file is read twice. A quick read in English makes it searchable, and once nothing new has been added for 30 seconds, a full read adds Hindi and headings on coloured bands. Set `SNAPFIND_FULL_READ_AFTER` to change the wait.
+
 | Folder | What's in it |
 |---|---|
 | `server/.../read` | Turning files into text |

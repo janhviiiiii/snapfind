@@ -62,8 +62,17 @@ public final class Pictures {
 
     /** Grey, large enough to read, and dark text on light. Dark-mode screenshots get inverted. */
     public static BufferedImage forReading(BufferedImage src) {
-        int scale = src.getWidth() < 1400 ? 2 : 1;
-        BufferedImage grey = resize(src, src.getWidth() * scale, src.getHeight() * scale, BufferedImage.TYPE_BYTE_GRAY);
+        return darkOnLight(src, src.getWidth() < 1400 ? 2 : 1);
+    }
+
+    /** The same, but no larger than it needs to be, since time goes up with size. */
+    static BufferedImage forQuickReading(BufferedImage src) {
+        double w = src.getWidth();
+        return darkOnLight(src, w < 1440 ? Math.min(2, 1440 / w) : Math.min(1, 2400 / w));
+    }
+
+    private static BufferedImage darkOnLight(BufferedImage src, double scale) {
+        BufferedImage grey = resize(src, (int) Math.round(src.getWidth() * scale), (int) Math.round(src.getHeight() * scale), BufferedImage.TYPE_BYTE_GRAY);
         byte[] px = pixels(grey);
         long sum = 0;
         for (byte p : px) sum += p & 0xff;
