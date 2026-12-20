@@ -5,7 +5,8 @@ export const hosted = !isPhoneApp && location.protocol === 'https:';
 
 /** Where the Java server is. Empty means "the same place this page came from". */
 export const server = {
-  get url() { return localStorage.getItem('server') ?? import.meta.env.VITE_API_URL ?? ''; },
+  // A website always uses its own server. An address saved by an older version would be blocked, and shut people out.
+  get url() { return (hosted ? null : localStorage.getItem('server')) ?? import.meta.env.VITE_API_URL ?? ''; },
   set url(v) { localStorage.setItem('server', v); },
   get token() { return localStorage.getItem('token') ?? ''; },
   set token(v) { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); },
