@@ -185,6 +185,8 @@ Free web hosts wipe their disk whenever they sleep or restart. With cloud storag
 4. To use Vercel for the screen, set it up as in [Putting a demo online](#putting-a-demo-online). Because it passes `/api` on to the Java host, the login cookie stays on one address.
 5. Check it: `/api/status` on the Java host should say `"mode":"accounts"`. If it says `"personal"`, the settings above haven't been applied.
 
+Free hosts also sleep after 15 minutes without visitors, and take a minute or two to wake. `.github/workflows/keep-awake.yml` visits every 10 minutes to keep the server awake, and fails if it gets no answer, so GitHub emails you. Change the address in it if your server has another. Render's free hours only just cover one server running all month.
+
 How it behaves:
 
 - Changes are saved about a second after they happen, and again before SnapFind stops. A crash in between can lose the last moments.
