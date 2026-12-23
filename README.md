@@ -4,7 +4,7 @@ Find any screenshot, receipt, photo or PDF by the words inside it.
 
 SnapFind reads your screenshots, photos, PDFs and text files, then lets you search them the way you'd ask a friend: "payments above 500 in march", "null pointer", "hostel wifi password". It runs on your own computer, so private screenshots stay there. It can also run with accounts, where everyone who signs up gets a private library.
 
-**Try it:** [snapfind-1pqr.onrender.com](https://snapfind-1pqr.onrender.com). It's on a free host that sleeps, so the first visit can take a minute or two.
+**Try it:** [snapfind-j.vercel.app](https://snapfind-j.vercel.app). The server behind it is on a free host, so if it has been asleep, the first search can take a minute or two.
 
 ## Start it
 
@@ -185,7 +185,7 @@ Free web hosts wipe their disk whenever they sleep or restart. With cloud storag
 4. To use Vercel for the screen, set it up as in [Putting a demo online](#putting-a-demo-online). Because it passes `/api` on to the Java host, the login cookie stays on one address.
 5. Check it: `/api/status` on the Java host should say `"mode":"accounts"`. If it says `"personal"`, the settings above haven't been applied.
 
-Free hosts also sleep after 15 minutes without visitors, and take a minute or two to wake. `.github/workflows/keep-awake.yml` visits every 10 minutes to keep the server awake, and fails if it gets no answer, so GitHub emails you. Change the address in it if your server has another. Render's free hours only just cover one server running all month.
+Free hosts also sleep after 15 minutes without visitors, and take a minute or two to wake. To keep the server awake, have a free service such as [cron-job.org](https://cron-job.org) visit `/api/status` on the Java host every 10 minutes. GitHub's own schedule often runs late, so it can't be relied on for this. `.github/workflows/keep-awake.yml` wakes the server when you run it by hand from the Actions tab. Change the address in it if your server has another. Render's free hours only just cover one server running all month.
 
 How it behaves:
 
