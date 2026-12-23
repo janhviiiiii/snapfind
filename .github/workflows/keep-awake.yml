@@ -1,10 +1,8 @@
-# Render's free plan puts the server to sleep after 15 minutes without visitors, and waking it takes a minute or two.
-# A visit every 10 minutes keeps it awake. If it still doesn't answer after about 6 minutes, this run fails and GitHub sends an email.
+# cron-job.org now visits the server every 10 minutes to keep Render's free plan awake.
+# This workflow only runs by hand (Actions tab > Run workflow), as a backup or a quick check.
 name: Keep the server awake
 
 on:
-  schedule:
-    - cron: "*/10 * * * *"
   workflow_dispatch: # lets you run it by hand from the Actions tab
 
 permissions: {}
